@@ -4,6 +4,10 @@
 
 TopoAgent is an endogenous memory management framework built on top of [`verl`](https://github.com/volcengine/verl) and [`verl-agent`](https://github.com/langfengQ/verl-agent). A unified policy jointly performs environment interaction and hierarchical memory revision—maintaining a structured Directed Acyclic Graph (DAG) task plan as long-term memory and a reflective summary as short-term working memory—optimized with **TopoGRPO** (topology-aware credit assignment, in-task lifecycle decay, and cognitive-grouped advantage estimation).
 
+<p align="center">
+  <img src="assets/overview.png" width="95%" alt="Overview of TopoAgent and TopoGRPO">
+</p>
+
 ## Repository Structure
 
 ```text
