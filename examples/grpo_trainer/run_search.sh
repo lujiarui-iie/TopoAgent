@@ -64,4 +64,5 @@ python3 -m verl.trainer.main_ppo \
     trainer.save_freq=200 \
     trainer.test_freq=500 \
     trainer.total_epochs=1 \
+    trainer.total_training_steps=1000 \
     trainer.val_before_train=False $@
