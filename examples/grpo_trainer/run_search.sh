@@ -1,0 +1,67 @@
+set -x
+
+ENGINE=${1:-vllm}
+
+train_data_size=128
+val_data_size=512
+group_size=8
+
+python3 -m verl.trainer.main_ppo \
+    algorithm.adv_estimator=functional_grouped \
+    +algorithm.remove_std=False \
+    algorithm.norm_adv_by_std_in_grpo=True \
+    algorithm.filter_groups.enable=False \
+    data.train_files=$TRAIN_DATA \
+    data.val_files=$VAL_DATA \
+    data.train_batch_size=$train_data_size \
+    data.val_batch_size=$val_data_size \
+    data.max_prompt_length=4096 \
+    data.max_response_length=2048 \
+    data.max_result_length=256 \
+    data.filter_overlong_prompts=True \
+    data.truncation='left' \
+    data.return_raw_chat=True \
+    actor_rollout_ref.model.path=$BASE_MODEL \
+    actor_rollout_ref.actor.optim.lr=2e-7 \
+    actor_rollout_ref.actor.optim.lr_warmup_steps_ratio=0.15 \
+    actor_rollout_ref.actor.optim.warmup_style=cosine \
+    actor_rollout_ref.model.use_remove_padding=True \
+    actor_rollout_ref.actor.ppo_mini_batch_size=128 \
+    actor_rollout_ref.actor.ppo_micro_batch_size_per_gpu=4 \
+    actor_rollout_ref.actor.ppo_max_token_len_per_gpu=16384 \
+    actor_rollout_ref.actor.use_kl_loss=True \
+    actor_rollout_ref.actor.kl_loss_coef=0.001 \
+    actor_rollout_ref.actor.kl_loss_type=low_var_kl \
+    actor_rollout_ref.actor.entropy_coeff=0 \
+    actor_rollout_ref.actor.grad_clip=0.2 \
+    actor_rollout_ref.model.enable_gradient_checkpointing=True \
+    actor_rollout_ref.actor.fsdp_config.param_offload=False \
+    actor_rollout_ref.actor.fsdp_config.optimizer_offload=False \
+    actor_rollout_ref.rollout.log_prob_micro_batch_size_per_gpu=4 \
+    actor_rollout_ref.rollout.tensor_model_parallel_size=1 \
+    actor_rollout_ref.rollout.name=$ENGINE \
+    actor_rollout_ref.rollout.gpu_memory_utilization=0.8 \
+    actor_rollout_ref.rollout.enable_chunked_prefill=False \
+    actor_rollout_ref.rollout.enforce_eager=False \
+    actor_rollout_ref.rollout.free_cache_engine=False \
+    actor_rollout_ref.ref.log_prob_micro_batch_size_per_gpu=4 \
+    actor_rollout_ref.ref.fsdp_config.param_offload=True \
+    actor_rollout_ref.actor.use_invalid_action_penalty=False \
+    actor_rollout_ref.actor.invalid_action_penalty_coef=0.01 \
+    env.env_name=search \
+    env.seed=42 \
+    env.max_steps=5 \
+    env.rollout.n=$group_size \
+    env.history_length=1 \
+    env.use_multi_turn_dialogue_mode=True \
+    env.search.search_url='http://127.0.0.1:8000/retrieve' \
+    trainer.critic_warmup=0 \
+    trainer.logger=['console','wandb'] \
+    trainer.project_name=$WAND_PROJECT \
+    trainer.experiment_name=$EXPERIMENT_NAME \
+    trainer.n_gpus_per_node=8 \
+    trainer.nnodes=1 \
+    trainer.save_freq=200 \
+    trainer.test_freq=500 \
+    trainer.total_epochs=1 \
+    trainer.val_before_train=False $@
