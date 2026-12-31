@@ -255,20 +255,8 @@ def functional_apply_invalid_action_penalty(data: DataProto, invalid_action_pena
     row_indices = torch.arange(len(data), device=device)
     won_scores = reward_tensor[row_indices, valid_response_length - 1].detach().float().cpu().numpy()
 
-    # response_mask = data.batch['response_mask']
-    # valid_response_length = response_mask.sum(dim=-1).long().clamp(min=1)
-    # row_indices = torch.arange(len(data), device=device)
-    # won_raw_scores = reward_tensor[row_indices, valid_response_length - 1].detach().long().cpu().numpy()
-    # won_scores = (won_raw_scores > 0.5).astype(np.float32)
 
     #     raise KeyError("functional_group1_base_raw_scores not found in data.batch")
-
-    # g1_format_valid = (f2_arr > 0.1).astype(np.float32)
-    # g1_format_scores = g1_format_valid * (0.7 + 0.15 * sop_valid + 0.15 * dop_valid)
-
-    # cfg = data.meta_info.get('config', None) if hasattr(data, 'meta_info') else None
-    # algorithm_cfg = cfg.algorithm if (cfg is not None and hasattr(cfg, 'algorithm')) else None
-    # functional_cfg = algorithm_cfg.functional_grouped if (algorithm_cfg is not None and hasattr(algorithm_cfg, 'functional_grouped')) else None
 
 
     #     + w_g1_reward * (g1_format_valid * group1_base_scores)
@@ -308,7 +296,6 @@ def functional_apply_invalid_action_penalty(data: DataProto, invalid_action_pena
     dop_eff = sop_valid * dop_valid # 1 or 0
     final_scores = (
         w_g1_format * (0.2 * g1_format_valid + 0.4 * sop_eff + 0.4 * dop_eff)
-        # + w_g1_reward * (g1_format_valid * action_valid * sop_eff * dop_eff * group1_base_scores)
         + w_g1_reward * (g1_format_valid * sop_eff * dop_eff * group1_base_scores)
     )
 
@@ -342,151 +329,6 @@ def functional_apply_invalid_action_penalty(data: DataProto, invalid_action_pena
     }
 
     return data, metrics
-
-
-#     device = data.batch['token_level_scores'].device
-
-#     """
-#     Prepare fields for FUNCTIONAL_GROUPED advantage.
-
-#     Group1 (operation side): first turn + middle turn response2
-#       - format gate: f2 must be valid, otherwise score=0
-#       - format score: 0.7 (f2) + 0.15 (sop) + 0.15 (dop), where sop/dop are only counted when f2 valid
-#       - final score: w_g1_format * format_score + w_g1_reward * graph_score
-
-#     Group2 (decision side): middle turn response1 + answer turn
-#       - format gate: f1 must be valid, otherwise score=0
-#       - format score: 1.0 (if f1 valid else 0)
-#       - base reward: step-discounted return (compute_step_discounted_returns)
-#       - final score: w_g2_format * format_score + w_g2_reward * base_reward
-
-#     Generated fields in data.batch:
-#       - functional_group1_scores
-#       - functional_group2_scores
-#       - functional_group1_mask
-#       - functional_group2_mask
-#       - functional_group1_format_scores
-#       - functional_group2_format_scores
-#       - functional_group1_format_valid
-#       - functional_group2_format_valid
-#       - functional_group2_discounted_scores
-#     """
-#         arr_obj = np.asarray(x)
-#             arr_float = np.array([float(v) for v in arr_obj], dtype=np.float32)
-
-#     # ------------------------------------------------------------
-#     # base reward sources
-#     # ------------------------------------------------------------
-#     reward_tensor = data.batch['token_level_scores']
-#     response_mask = data.batch['response_mask']
-#     device = reward_tensor.device
-
-#     task_graph_scores = _to_tensor_float(
-#         fill_value_if_none=0.0,
-#     )
-
-#     # Vectorized won extraction (last valid token score per sample).
-#     # ALFWorld env gives 0 or 10; normalize to binary 0/1 success for grouped reward logic.
-#     valid_response_length = response_mask.sum(dim=-1).long().clamp(min=1)
-#     row_indices = torch.arange(len(data), device=device)
-#     raw_won_scores = reward_tensor[row_indices, valid_response_length - 1].detach().float()
-#     em_scores = (raw_won_scores > 0.5).float()  # binary won (kept as em_scores for downstream compat)
-
-#     turn_nos = data.non_tensor_batch.get('turn_no', None)
-#     is_terminal_turn = data.non_tensor_batch.get('is_terminal_turn', None)
-#     is_answer_turn = data.non_tensor_batch.get('is_answer_turn', None) if is_terminal_turn is None else is_terminal_turn
-
-#     cfg = data.meta_info.get('config', None) if hasattr(data, 'meta_info') else None
-#     algorithm_cfg = cfg.algorithm if (cfg is not None and hasattr(cfg, 'algorithm')) else None
-#     functional_cfg = algorithm_cfg.functional_grouped if (algorithm_cfg is not None and hasattr(algorithm_cfg, 'functional_grouped')) else None
-
-
-#     default_gamma = float(getattr(algorithm_cfg, 'gamma')) if (algorithm_cfg is not None and hasattr(algorithm_cfg, 'gamma')) else 0.95
-
-#     # group2 base score: step-discounted return.
-#     # Expect rollout loop to provide non_tensor_batch['rewards'] and non_tensor_batch['active_masks'].
-#         batch=data,
-#         gamma=group2_discount_gamma,
-#     ).detach().float().to(device)
-
-#         fill_value_if_none=0.0,
-#     )
-#         fill_value_if_none=0.0,
-#     )
-
-
-#     # ------------------------------------------------------------
-#     # format signals
-#     # ------------------------------------------------------------
-#     op_list = data.non_tensor_batch.get('is_operation_valid', None)
-
-#     op_list = _to_tensor_float(op_list, fill_value_if_none=1.0)
-
-#     g1_format_valid = (f2_list > 0.1).float()
-#     g2_format_valid = (f1_list > 0.1).float()
-
-#     # group1 format score: 0.8(f2) + 0.1(sop) + 0.1(dop)
-#     # if f2 invalid => direct 0
-#     g1_format_scores = g1_format_valid * (0.7 + 0.15 * sop_valid + 0.15 * dop_valid)
-
-#     # group2 format score: f1 valid -> 1.0 else 0.0
-#     g2_format_scores = g2_format_valid.clone()
-
-#     # ------------------------------------------------------------
-#     # weighted composition (defaults keep current behavior unless overridden)
-#     # ------------------------------------------------------------
-#     # group1: format + graph
-
-#     # group2: format + discounted(base)
-#     w_g2_format = _cfg_get('group2_format_weight', 0.3)
-#     w_g2_reward = _cfg_get('group2_reward_weight', 0.7)
-
-
-#     g1_valid_mask = g1_format_valid > 0.5
-#     g2_valid_mask = g2_format_valid > 0.5
-
-#     )
-#         w_g2_format * g2_format_scores[g2_valid_mask] +
-#         w_g2_reward * group2_base_scores[g2_valid_mask]
-#     )
-
-#     # ------------------------------------------------------------
-#     # token-level masks
-#     # ------------------------------------------------------------
-#     response_mask = data.batch['response_mask']
-#     bsz = response_mask.shape[0]
-#     device = response_mask.device
-
-#     response1_mask = data.batch.get('response1_mask', None)
-#     response2_mask = data.batch.get('response2_mask', None)
-
-
-#         turn_nos_np = np.asarray(turn_nos)
-#         is_answer_np = np.asarray(is_answer_turn).astype(bool)
-
-#         first_turn_idx = torch.from_numpy(turn_nos_np == 0).to(device=device)
-#         answer_turn_idx = torch.from_numpy(is_answer_np).to(device=device)
-#         mid_turn_idx = ~(first_turn_idx | answer_turn_idx)
-
-#         # first turn -> group1
-
-#         # answer turn -> group2
-
-#         # middle turn split
-
-#     # ------------------------------------------------------------
-#     # persist prepared fields
-#     # ------------------------------------------------------------
-
-#     functional_grpo_scores = torch.where(
-#         em_scores > 0.5,
-#         torch.ones_like(g1_format_scores),
-#         g1_format_scores,
-#     )
-#     functional_grpo_token_level_rewards = torch.zeros_like(reward_tensor, dtype=torch.float32)
-#     functional_grpo_token_level_rewards[row_indices, valid_response_length - 1] = functional_grpo_scores
-
-#     # for monitoring/debugging
 
 
 def prepare_functional_reward_fields(data: DataProto) -> DataProto:
@@ -558,7 +400,6 @@ def prepare_functional_reward_fields(data: DataProto) -> DataProto:
     penalty_dop_eff = sop_valid * dop_valid
     functional_penalty_scores = (
         w_g1_format * (0.2 * penalty_g1_format_valid + 0.4 * penalty_sop_eff + 0.4 * penalty_dop_eff)
-        # + w_g1_reward * (penalty_g1_format_valid * action_valid * penalty_sop_eff * penalty_dop_eff * group1_base_scores)
         + w_g1_reward * (penalty_g1_format_valid * penalty_sop_eff * penalty_dop_eff * group1_base_scores)
     )
     functional_penalty_scores = 10 * functional_penalty_scores  # Follow verl-agent (GiGPO) reward scaling for ALFWorld/WebShop
@@ -598,86 +439,6 @@ def prepare_functional_reward_fields(data: DataProto) -> DataProto:
     data.batch['functional_group2_mask'] = group2_mask
 
     return data
-
-
-pass
-#     """Randomly sample queries and print grouped response segments (group1/group2) by turn."""
-#         return
-
-#     query_ids = batch.non_tensor_batch.get('original_sample_idx', None)
-#         return
-
-#     traj_uids = batch.non_tensor_batch.get('traj_uid', None)
-#     turn_nos = batch.non_tensor_batch.get('turn_no', None)
-#     is_answer_turn = batch.non_tensor_batch.get('is_answer_turn', None)
-
-#     responses = batch.batch['responses']
-#     response_mask = batch.batch.get('response_mask', None)
-
-#         responses = responses.long()
-
-#     pad_token_id = tokenizer.pad_token_id if hasattr(tokenizer, 'pad_token_id') else None
-
-#     query_ids_list = query_ids.tolist() if isinstance(query_ids, np.ndarray) else list(query_ids)
-#     unique_query_ids = list(dict.fromkeys(query_ids_list))
-#         return
-
-#     sample_q = min(max(1, num_queries), len(unique_query_ids))
-#     sampled_query_ids = random.sample(unique_query_ids, sample_q)
-
-#         f"[functional_grouped][debug] sampled_queries={sample_q}, "
-#         f"num_trajs_per_query={num_trajs_per_query}, batch_size={len(batch)}"
-#     )
-
-#         q_indices = [i for i, q in enumerate(query_ids_list) if q == qid]
-#             continue
-
-#         first_idx = min(q_indices, key=lambda x: int(turn_nos[x]) if turn_nos is not None else x)
-#         prompt_preview = ""
-#             prompt_ids = batch.batch['prompts'][first_idx]
-#                 prompt_ids = prompt_ids.long()
-#                 prompt_ids = prompt_ids[prompt_ids != pad_token_id]
-#             prompt_preview = tokenizer.decode(prompt_ids.tolist(), skip_special_tokens=True).strip()
-
-
-#         traj_to_indices = defaultdict(list)
-#                 traj_to_indices[traj_uids[i]].append(i)
-#             traj_to_indices[f"query_{qid}"] = q_indices
-
-#         traj_list = list(traj_to_indices.keys())
-#         sample_t = min(max(1, num_trajs_per_query), len(traj_list))
-#         sampled_trajs = random.sample(traj_list, sample_t)
-
-#             indices = traj_to_indices[traj_uid]
-#             indices = sorted(indices, key=lambda x: int(turn_nos[x]) if turn_nos is not None else x)
-
-
-#                 resp_ids = responses[idx]
-#                 g1_m = group1_mask[idx] > 0.5
-#                 g2_m = group2_mask[idx] > 0.5
-
-#                     full_m = response_mask[idx] > 0.5
-#                     full_m = torch.ones_like(resp_ids, dtype=torch.bool)
-
-#                 g1_ids = resp_ids[g1_m]
-#                 g2_ids = resp_ids[g2_m]
-#                 full_ids = resp_ids[full_m]
-
-#                     g1_ids = g1_ids[g1_ids != pad_token_id]
-#                     g2_ids = g2_ids[g2_ids != pad_token_id]
-#                     full_ids = full_ids[full_ids != pad_token_id]
-
-#                 g1_text = tokenizer.decode(g1_ids.tolist(), skip_special_tokens=True)
-#                 g2_text = tokenizer.decode(g2_ids.tolist(), skip_special_tokens=True)
-#                 full_text = tokenizer.decode(full_ids.tolist(), skip_special_tokens=True)
-
-#                 turn_no = int(turn_nos[idx]) if turn_nos is not None else -1
-#                 answer_flag = bool(is_answer_turn[idx]) if is_answer_turn is not None else False
-
-#                     f"\n[turn={turn_no}, is_answer_turn={answer_flag}] "
-#                     f"full_tokens={int(full_m.sum().item())}, "
-#                     f"group1_tokens={int(g1_m.sum().item())}, group2_tokens={int(g2_m.sum().item())}"
-#                 )
 
 
 def compute_response_mask(data: DataProto):
@@ -1778,12 +1539,6 @@ class RayPPOTrainer:
                         #     assert torch.all(is_padding == is_masked), \
                         #         f"Mismatch: responses_with_info_mask padding should correspond to response_mask=0"
 
-                        # response_texts = []
-                        #     responses = batch.batch["responses"][i]
-                        #     response_mask = batch.batch["response_mask"][i]
-                        #     masked_responses = responses[response_mask.bool()]
-                        #     response_text = self.tokenizer.decode(masked_responses, skip_special_tokens=True)
-                        #     response_texts.append(response_text)
 
                         ## assert len(input_texts) == len(resp_texts)
                         ## assert len(input_texts) == len(batch.non_tensor_batch['is_operation_valid'])

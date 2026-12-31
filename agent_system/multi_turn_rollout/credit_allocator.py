@@ -14,35 +14,18 @@
 # limitations under the License.
 
 """
-Credit Allocation Algorithm for Task Graph
+Topology-Aware Credit Allocation for TopoAgent.
 
-This module implements a credit allocation mechanism that assigns scores to each
-operation (ADD_TASK, UPDATE_TASK_RESULT, DEL_TASK) based on their contribution
-to the final answer.
-
-Key Concepts:
-- Graph structure: ADD_TASK adds nodes, dependence defines edges (dep -> node)
-- DEL_TASK deletes nodes recursively (all nodes depending on deleted node are also deleted)
-- Out-degree 0 nodes are considered as evidence nodes for the final answer
-- Each node's score = number of nodes from itself (inclusive) to all out-degree 0 nodes
-- DEL_TASK scores are calculated on the subgraph of deleted nodes
-
-Credit Allocation Rules (Unified for both correct and wrong answers):
-1. Build the final graph with only DONE nodes
-2. Compute node scores using tree-based propagation:
-   - Leaf nodes (out-degree 0) get base score:
-     * EM=1 (correct): base score = 1.0
-     * EM=0 (wrong): base score = num_done_nodes / max_turn
-   - Each node's score = (count of reachable nodes to leaves) * base_score
-   - Apply tanh normalization: score = tanh(score / max_turn)
-3. ADD_TASK score = node's propagated score (if not deleted)
-4. UPDATE_TASK_RESULT score = same as ADD_TASK for the same node
-5. DEL_TASK: +score to DEL turn, -score to ADD turn, -score to UPDATE turn
-6. Non-DONE nodes are treated as deleted (penalty to ADD turn)
-
-IMPORTANT: All score calculations (DONE, deleted, non-DONE) use the SAME em_score
-to ensure consistent baseline. This prevents inconsistent incentives where deletion
-could be more valuable than completion when the answer is wrong.
+Reconstructs the operation dependency graph over cross-turn memory operations
+(ADD_TASK, UPDATE_TASK_RESULT, DEL_TASK) and computes fine-grained process
+credits for TopoGRPO:
+  - Retained subgraph propagation: propagates terminal outcome credit
+    base_score = max(EM, 0.1) backward along causal lifecycle and inter-task
+    dependency edges with decay factor eta (default 0.99) and max aggregation.
+  - Deleted subgraph propagation: propagates credit forward from retained
+    predecessors over pruned branches to score DEL_TASK operations.
+  - In-task lifecycle decay: assigns temporal credit across turns within each
+    completed task's active-to-done execution span.
 """
 
 from typing import Dict, List, Set, Tuple, Optional, Any
